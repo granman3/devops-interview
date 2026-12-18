@@ -59,15 +59,18 @@ On an arm64 cluster without amd64 emulation, build the image into minikube inste
 ## Tests
 
 ```bash
-uv run --frozen --with pytest --with pyyaml python -m pytest tests                 # render, no cluster
-uv run --frozen --with pytest --with pyyaml python -m pytest tests -m "not live"   # + server-side dry runs
-uv run --frozen --with pytest --with pyyaml python -m pytest tests -m live -x      # live, own namespace
+uv run --frozen --python 3.14 --with pytest --with pyyaml python -m pytest tests                 # render, no cluster
+uv run --frozen --python 3.14 --with pytest --with pyyaml python -m pytest tests -m "not live"   # + server-side dry runs
+uv run --frozen --python 3.14 --with pytest --with pyyaml python -m pytest tests -m live -x      # live, own namespace
 ```
 
 The render tests lint and template the chart across value combinations, and decode the rendered
 credentials with the app's own SQLAlchemy and kombu. The live tests install the chart with its own
 Postgres, Redis and RabbitMQ in a throwaway namespace, then check `helm test`, the increment/aggregate
-round trip (also under `/api/v1`), and split queues. They ran on minikube on an arm64 Mac, with both the
-published image (under emulation) and `values-local.yaml`.
+round trip (also under `/api/v1`), and split queues. All of them pass in a Codespace and on minikube on an
+arm64 Mac. `--python 3.14` because uv otherwise picks Python 3.15, which `psycopg-binary` has no wheel for yet.
 
-Not covered: a real Codespace run, and routing through a real ingress controller.
+**Dev container.** Its `bullseye` base no longer builds (the Go feature hits a 404 from Debian's security
+archive), so the Codespace fell back to a recovery container. It now uses `bookworm`.
+
+Not covered: routing through a real ingress controller.
