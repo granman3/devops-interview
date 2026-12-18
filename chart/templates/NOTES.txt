@@ -1,0 +1,14 @@
+API: {{ include "app.apiName" . }} ({{ .Values.api.replicas }} replicas)
+Worker: {{ include "app.workerName" . }}, consuming queues: {{ include "app.workerQueues" . }}
+
+Try it:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "app.apiName" . }} 5000:{{ .Values.api.service.port }}
+  curl -X POST localhost:5000/increment
+  curl -X POST localhost:5000/aggregate
+{{- if .Values.ingress.enabled }}
+
+Ingress: {{ if .Values.ingress.tls }}https{{ else }}http{{ end }}://{{ .Values.ingress.host | default "<ingress address>" }}{{ .Values.ingress.path }}
+{{- end }}
+
+Smoke test:
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}

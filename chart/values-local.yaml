@@ -1,0 +1,5 @@
+# minikube overrides: use the arm64 image built with `minikube image build -t devops-interview:dev .`
+image:
+  repository: devops-interview
+  tag: dev
+  pullPolicy: Never

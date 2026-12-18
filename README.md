@@ -19,3 +19,7 @@ worker. The chart should launch:
 
 Your Helm definitions should set any required environment variables (Redis/Postgres details, queue
 names, etc.) and expose the FastAPI service appropriately.
+
+## Solution
+
+The Helm chart is in [`chart/`](chart/). See [`chart/README.md`](chart/README.md) for install steps, design notes and tests.

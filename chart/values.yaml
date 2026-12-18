@@ -1,0 +1,145 @@
+image:
+  repository: ghcr.io/tagup-org/devops-interview
+  # Defaults to the chart's appVersion ("latest", the only tag published) when empty.
+  # Pin a version tag for real deployments.
+  tag: ""
+  # Empty lets Kubernetes choose from the tag: Always for :latest (so nodes pick up new pushes),
+  # IfNotPresent for any other tag. Set it explicitly if you change the tag on a live release.
+  pullPolicy: ""
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Backing services. The defaults match the in-cluster services from `make provision`
+# (manifests/*.yaml). Passwords end up in a Secret, never in the pod spec.
+postgres:
+  host: postgres
+  port: 5432
+  user: tagup
+  password: tagup
+  database: postgres
+  # SQLAlchemy driver. The image only ships psycopg 3, so plain `postgresql://` won't work.
+  driver: postgresql+psycopg
+
+redis:
+  host: redis
+  port: 6379
+  db: 0
+
+rabbitmq:
+  host: rabbitmq
+  port: 5672
+  user: tagup
+  password: tagup
+  vhost: ""
+
+# Use a Secret you manage yourself (Sealed Secrets, External Secrets, ...) instead of the one
+# this chart renders. It must contain DATABASE_URI, REDIS_URI and CELERY_BROKER_URL.
+# The chart can't see its contents, so changing it doesn't roll the pods: run `kubectl rollout restart`.
+existingSecret: ""
+
+# Celery queues the API publishes to. The worker consumes every queue named here.
+queues:
+  increment: default
+  aggregate: default
+
+# Extra plain env vars for both containers. The names the chart sets itself (the queue names and
+# the three connection strings) are refused, since an env entry would silently override them.
+extraEnv: {}
+
+serviceAccount:
+  create: true
+  name: ""
+  # Neither workload talks to the Kubernetes API.
+  automountToken: false
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+api:
+  replicas: 2
+  # On shutdown, keep serving this long before uvicorn gets SIGTERM, so the Service stops routing
+  # to the pod first. Without it a rollout drops a few requests. 0 turns it off.
+  preStopSleepSeconds: 5
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    requests:
+      cpu: 100m
+      memory: 192Mi
+    limits:
+      memory: 512Mi
+  readinessProbe:
+    httpGet:
+      path: /openapi.json
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  livenessProbe:
+    httpGet:
+      path: /openapi.json
+      port: http
+    periodSeconds: 20
+    timeoutSeconds: 3
+    failureThreshold: 3
+  startupProbe:
+    httpGet:
+      path: /openapi.json
+      port: http
+    periodSeconds: 2
+    failureThreshold: 30
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+worker:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 192Mi
+    limits:
+      memory: 512Mi
+  # Asks this worker's own node over the broker whether it's alive.
+  livenessProbe:
+    exec:
+      command:
+        - /bin/sh
+        - -c
+        - celery -A interview.worker inspect ping --destination "celery@${HOSTNAME}" --timeout 10
+    initialDelaySeconds: 30
+    periodSeconds: 60
+    timeoutSeconds: 20
+    failureThreshold: 3
+  # Give in-flight tasks time to finish (tasks ack late, so unfinished ones are redelivered anyway).
+  terminationGracePeriodSeconds: 60
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# The app sets FastAPI root_path="/api/v1", so it expects to be served under that prefix.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  path: /api/v1
+  tls: []
